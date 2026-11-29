@@ -94,22 +94,28 @@ Notes:
 
 ## Auto deploy from GitHub
 
-`.github/workflows/deploy-api.yml` tests, builds and deploys the API stack (`student-market-dev`) on every
-push to `main` that touches `student-flea-market-be/**` or `aws/iac/api.yaml` (also runnable by hand:
-Actions → Deploy API → Run workflow). It keeps the parameters of the deployed stack, so CORS origins, SMTP
-user, Google client ID and origin verify are never reset, and finishes with a `GET <ApiBaseUrl>/health`.
+The backend repo `AWS-Final-Project-Season-4/student-flea-market-be` deploys the API stack (`student-market-dev`)
+on every push to its `main` (`.github/workflows/deploy-api.yml` there; also runnable by hand: Actions → Deploy API →
+Run workflow): `dotnet test`, `sam build` of `aws/iac/api.yaml` from this repo (sparse checkout), `sam deploy`
+keeping the parameters of the deployed stack (CORS origins, SMTP user, Google client ID, origin verify are never
+reset), then `GET <ApiBaseUrl>/health`. A red test or a broken build stops the deploy.
 
 AWS access goes through GitHub OIDC (`github-deploy.yaml`, stack `student-market-dev-github-deploy`): the role
-`student-market-dev-github-deploy` can be assumed only by workflows of `minh-1105/Student-Market` on `main` (matched by the immutable OIDC subject with owner/repo IDs, parameter `GitHubSubjectPrefix`)
-and can only change the API stack's own resources. No AWS keys are stored in GitHub. One-time setup (done):
+`student-market-dev-github-deploy` can be assumed only by workflows of the backend repo on `main` (matched by the
+immutable OIDC subject with owner/repo IDs, parameter `GitHubSubjectPrefix`; read it with
+`gh api repos/<owner>/<repo>/actions/oidc/customization/sub`) and can only change the API stack's own resources.
+No AWS keys are stored in GitHub. One-time setup (done):
 
 ```powershell
-aws cloudformation deploy --template-file .\aws\iac\github-deploy.yaml --stack-name student-market-dev-github-deploy `
-  --capabilities CAPABILITY_NAMED_IAM --profile student-market --region ap-southeast-1
-# repository variables (outputs of the stack)
-gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
-gh variable set SAM_ARTIFACT_BUCKET --body <ArtifactBucketName>
+aws cloudformation deploy --template-file .ws\iac\github-deploy.yaml --stack-name student-market-dev-github-deploy `
+  --capabilities CAPABILITY_NAMED_IAM --profile student-market --region ap-southeast-1 `
+  --parameter-overrides GitHubSubjectPrefix=repo:AWS-Final-Project-Season-4@338390776/student-flea-market-be@1406637413
 ```
 
-Not automated: secrets (still `Production/deploy.ps1 -Only api`, which writes SSM), and the edge, media and
-realtime stacks (`deploy.ps1 -Only edge|media|realtime`).
+The role ARN and artifact bucket are written directly in the backend workflow (not secrets).
+
+Not automated:
+- EF migrations (`SkipDatabaseSeed=true`): apply new migrations to Supabase before merging code that needs them.
+- Secrets (`Production/deploy.ps1 -Only api` writes SSM) and the edge, media and realtime stacks
+  (`deploy.ps1 -Only edge|media|realtime`).
+- Changes to `aws/iac/api.yaml` here are picked up on the next backend deploy (or run the backend workflow by hand).

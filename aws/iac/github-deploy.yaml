@@ -1,13 +1,13 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  Student Market CI deploy - lets GitHub Actions (.github/workflows/deploy-api.yml) deploy the API stack
+  Student Market CI deploy - lets GitHub Actions of the backend repo (AWS-Final-Project-Season-4/student-flea-market-be, .github/workflows/deploy-api.yml) deploy the API stack
   on every push to main. GitHub signs in through OIDC: no AWS access keys are stored in GitHub.
   Deploy once by hand: see aws/iac/README.md ("Auto deploy from GitHub").
 
 Parameters:
   GitHubSubjectPrefix:
     Type: String
-    Default: repo:minh-1105@231587565/Student-Market@1418294764
+    Default: repo:AWS-Final-Project-Season-4@338390776/student-flea-market-be@1406637413
     Description: >-
       OIDC "sub" prefix of the repository allowed to assume the deploy role. This repo uses GitHub immutable
       subjects (owner/repo plus their numeric IDs), so a recreated repo with the same name cannot assume it.
