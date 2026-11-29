@@ -81,6 +81,11 @@ public interface ITransactionRepository : IRepository<Transaction>
     Task<bool> HasPendingTransactionForItemAsync(Guid itemId, CancellationToken ct = default);
 
     /// <summary>
+    /// Tổng số lượng sản phẩm đang được giữ bởi các đơn chưa hoàn thành.
+    /// </summary>
+    Task<int> GetPendingQuantityForItemAsync(Guid itemId, CancellationToken ct = default);
+
+    /// <summary>
     /// Tìm đơn giao dịch đã tạo từ một yêu cầu đổi đồ (để tránh tạo trùng).
     /// </summary>
     Task<Transaction?> GetByExchangeRequestAsync(Guid exchangeRequestId, CancellationToken ct = default);
@@ -104,6 +109,13 @@ public interface ITransactionRepository : IRepository<Transaction>
     /// </summary>
     Task<List<Transaction>> ListCompletedWithReviewsAsync(
         Guid userId,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Lấy các đơn đang giao hoặc chờ xác nhận đã quá hạn AutoCompleteAt để tự động hoàn tất.
+    /// </summary>
+    Task<List<Transaction>> GetExpiredAutoCompleteAsync(
+        DateTime nowUtc,
         CancellationToken ct = default);
 }
 

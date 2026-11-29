@@ -130,6 +130,7 @@ public class TransactionRepository : EfRepository<Transaction>, ITransactionRepo
             .Include(t => t.ExchangeRequest).ThenInclude(er => er!.OfferedItem).ThenInclude(i => i.Images)
             .Include(t => t.ExchangeRequest).ThenInclude(er => er!.OfferedItem).ThenInclude(i => i.Seller)
             .Include(t => t.Payment).ThenInclude(p => p!.Payer)
+            .Include(t => t.Confirmations)
             .FirstOrDefaultAsync(t => t.Id == id, ct);
 
     public Task<Transaction?> GetTrackedDetailAsync(Guid id, CancellationToken ct = default)
@@ -142,6 +143,7 @@ public class TransactionRepository : EfRepository<Transaction>, ITransactionRepo
             .Include(t => t.ExchangeRequest).ThenInclude(er => er!.OfferedItem).ThenInclude(i => i.Images)
             .Include(t => t.ExchangeRequest).ThenInclude(er => er!.OfferedItem).ThenInclude(i => i.Seller)
             .Include(t => t.Payment).ThenInclude(p => p!.Payer)
+            .Include(t => t.Confirmations)
             .FirstOrDefaultAsync(t => t.Id == id, ct);
 
     public async Task<(List<Transaction> Transactions, int TotalCount)> ListForUserAsync(
@@ -185,6 +187,7 @@ public class TransactionRepository : EfRepository<Transaction>, ITransactionRepo
             .Include(t => t.ExchangeRequest).ThenInclude(er => er!.OfferedItem).ThenInclude(i => i.Images)
             .Include(t => t.ExchangeRequest).ThenInclude(er => er!.OfferedItem).ThenInclude(i => i.Seller)
             .Include(t => t.Payment).ThenInclude(p => p!.Payer)
+            .Include(t => t.Confirmations)
             .OrderByDescending(t => t.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -197,7 +200,17 @@ public class TransactionRepository : EfRepository<Transaction>, ITransactionRepo
         => DbSet.AnyAsync(t =>
             t.ItemId == itemId
             && (t.Status == (int)TransactionStatus.Pending
-                || t.Status == (int)TransactionStatus.Accepted), ct);
+                || t.Status == (int)TransactionStatus.Accepted
+                || t.Status == (int)TransactionStatus.Delivering), ct);
+
+    public Task<int> GetPendingQuantityForItemAsync(Guid itemId, CancellationToken ct = default)
+        => DbSet.Where(t =>
+            t.ItemId == itemId
+            && (t.Status == (int)TransactionStatus.Pending
+                || t.Status == (int)TransactionStatus.Accepted
+                || t.Status == (int)TransactionStatus.Delivering
+                || t.Status == (int)TransactionStatus.AwaitingConfirmation))
+            .SumAsync(t => t.Quantity, ct);
 
     public Task<Transaction?> GetByExchangeRequestAsync(Guid exchangeRequestId, CancellationToken ct = default)
         => DbSet.FirstOrDefaultAsync(t => t.ExchangeRequestId == exchangeRequestId, ct);
@@ -233,6 +246,16 @@ public class TransactionRepository : EfRepository<Transaction>, ITransactionRepo
             .Where(t => t.Status == (int)TransactionStatus.Completed
                      && (t.InitiatorId == userId || t.CounterpartyId == userId))
             .OrderByDescending(t => t.CompletedAt)
+            .ToListAsync(ct);
+
+    public Task<List<Transaction>> GetExpiredAutoCompleteAsync(
+        DateTime nowUtc,
+        CancellationToken ct = default)
+        => DbSet
+            .Where(t => t.AutoCompleteAt.HasValue
+                     && t.AutoCompleteAt.Value <= nowUtc
+                     && (t.Status == (int)TransactionStatus.Delivering
+                         || t.Status == (int)TransactionStatus.AwaitingConfirmation))
             .ToListAsync(ct);
 }
 

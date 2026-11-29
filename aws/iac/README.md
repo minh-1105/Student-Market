@@ -87,6 +87,29 @@ Notes:
   S3 gateway endpoint. Presigning is local, but `POST .../images/confirm` calls
   S3 `HeadObject` on `raw/*`, so add an S3 gateway endpoint (free) to the VPC.
 - SignalR (`/hubs/chat`) does not work through HTTP API + Lambda: WebSockets
-  are unsupported and hub connections are per-instance. Chat REST endpoints
-  work; realtime needs a separate design (API Gateway WebSocket API or a
-  container host).
+  are unsupported and hub connections are per-instance. The hub runs on ECS
+  Fargate instead (`realtime.yaml`, design in `../realtime-fargate.md`):
+  CloudFront `/hubs/*` -> ALB (CloudFront prefix list + `X-Origin-Verify`) ->
+  one ARM64 task. Opt-in (~$40/month): `Production/deploy.ps1 -Only realtime`.
+
+## Auto deploy from GitHub
+
+`.github/workflows/deploy-api.yml` tests, builds and deploys the API stack (`student-market-dev`) on every
+push to `main` that touches `student-flea-market-be/**` or `aws/iac/api.yaml` (also runnable by hand:
+Actions → Deploy API → Run workflow). It keeps the parameters of the deployed stack, so CORS origins, SMTP
+user, Google client ID and origin verify are never reset, and finishes with a `GET <ApiBaseUrl>/health`.
+
+AWS access goes through GitHub OIDC (`github-deploy.yaml`, stack `student-market-dev-github-deploy`): the role
+`student-market-dev-github-deploy` can be assumed only by workflows of `minh-1105/Student-Market` on `main`
+and can only change the API stack's own resources. No AWS keys are stored in GitHub. One-time setup (done):
+
+```powershell
+aws cloudformation deploy --template-file .\aws\iac\github-deploy.yaml --stack-name student-market-dev-github-deploy `
+  --capabilities CAPABILITY_NAMED_IAM --profile student-market --region ap-southeast-1
+# repository variables (outputs of the stack)
+gh variable set AWS_DEPLOY_ROLE_ARN --body <DeployRoleArn>
+gh variable set SAM_ARTIFACT_BUCKET --body <ArtifactBucketName>
+```
+
+Not automated: secrets (still `Production/deploy.ps1 -Only api`, which writes SSM), and the edge, media and
+realtime stacks (`deploy.ps1 -Only edge|media|realtime`).
