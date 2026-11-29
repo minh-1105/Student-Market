@@ -5,10 +5,13 @@ Description: >-
   Deploy once by hand: see aws/iac/README.md ("Auto deploy from GitHub").
 
 Parameters:
-  GitHubRepository:
+  GitHubSubjectPrefix:
     Type: String
-    Default: minh-1105/Student-Market
-    Description: owner/repo allowed to assume the deploy role.
+    Default: repo:minh-1105@231587565/Student-Market@1418294764
+    Description: >-
+      OIDC "sub" prefix of the repository allowed to assume the deploy role. This repo uses GitHub immutable
+      subjects (owner/repo plus their numeric IDs), so a recreated repo with the same name cannot assume it.
+      Read it with: gh api repos/<owner>/<repo>/actions/oidc/customization/sub (sub_claim_prefix).
   GitHubBranch:
     Type: String
     Default: main
@@ -106,7 +109,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubRepository}:ref:refs/heads/${GitHubBranch}'
+                token.actions.githubusercontent.com:sub: !Sub '${GitHubSubjectPrefix}:ref:refs/heads/${GitHubBranch}'
       Policies:
         - PolicyName: deploy-api-stack
           PolicyDocument:

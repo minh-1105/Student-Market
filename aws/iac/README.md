@@ -100,7 +100,7 @@ Actions → Deploy API → Run workflow). It keeps the parameters of the deploye
 user, Google client ID and origin verify are never reset, and finishes with a `GET <ApiBaseUrl>/health`.
 
 AWS access goes through GitHub OIDC (`github-deploy.yaml`, stack `student-market-dev-github-deploy`): the role
-`student-market-dev-github-deploy` can be assumed only by workflows of `minh-1105/Student-Market` on `main`
+`student-market-dev-github-deploy` can be assumed only by workflows of `minh-1105/Student-Market` on `main` (matched by the immutable OIDC subject with owner/repo IDs, parameter `GitHubSubjectPrefix`)
 and can only change the API stack's own resources. No AWS keys are stored in GitHub. One-time setup (done):
 
 ```powershell
