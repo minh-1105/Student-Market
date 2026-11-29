@@ -107,7 +107,7 @@ immutable OIDC subject with owner/repo IDs, parameter `GitHubSubjectPrefix`; rea
 No AWS keys are stored in GitHub. One-time setup (done):
 
 ```powershell
-aws cloudformation deploy --template-file .ws\iac\github-deploy.yaml --stack-name student-market-dev-github-deploy `
+aws cloudformation deploy --template-file .\aws\iac\github-deploy.yaml --stack-name student-market-dev-github-deploy `
   --capabilities CAPABILITY_NAMED_IAM --profile student-market --region ap-southeast-1 `
   --parameter-overrides GitHubSubjectPrefix=repo:AWS-Final-Project-Season-4@338390776/student-flea-market-be@1406637413
 ```
