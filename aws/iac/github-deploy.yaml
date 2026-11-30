@@ -328,6 +328,13 @@ Resources:
                 Effect: Allow
                 Action: iam:GetRole
                 Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RealtimeStackName}-*'
+              # Same for the ALB / target group attributes (alarm dimensions, RealtimeOriginDomain output).
+              - Sid: ReadHubLoadBalancer
+                Effect: Allow
+                Action:
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - elasticloadbalancing:DescribeTargetGroups
+                Resource: '*'
               - Sid: PassHubRolesToEcs
                 Effect: Allow
                 Action: iam:PassRole
