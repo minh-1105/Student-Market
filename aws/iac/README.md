@@ -96,14 +96,24 @@ Notes:
 
 The backend repo `AWS-Final-Project-Season-4/student-flea-market-be` deploys the API stack (`student-market-dev`)
 on every push to its `main` (`.github/workflows/deploy-api.yml` there; also runnable by hand: Actions → Deploy API →
-Run workflow): `dotnet test`, `sam build` of `aws/iac/api.yaml` from this repo (sparse checkout), `sam deploy`
-keeping the parameters of the deployed stack (CORS origins, SMTP user, Google client ID, origin verify are never
-reset), then `GET <ApiBaseUrl>/health`. A red test or a broken build stops the deploy.
+Run workflow):
+
+1. `dotnet test`. A red test stops the deploy.
+2. EF migrations: `dotnet ef database update` against Supabase, with the connection string read from SSM
+   (`/student-market/dev/api/ConnectionStrings/DefaultConnection`, masked in the log). Migrations run before the new
+   code goes live, so keep them backward compatible (add first, drop in a later release).
+3. `sam build` of `aws/iac/api.yaml` from this repo (sparse checkout) and `sam deploy`, keeping the parameters of
+   the deployed stack (CORS origins, SMTP user, Google client ID, origin verify are never reset).
+4. Smoke test through CloudFront: `/health`, `/api/Items/categories`, `/api/Items/search` and one item detail
+   (these query the database, so a schema mismatch turns the run red).
+5. Realtime hub, only when `student-market-dev-realtime` exists: the image is built in CodeBuild
+   (`student-market-dev-build`), then only the stack's `ImageTag` changes (previous template, other parameters kept).
 
 AWS access goes through GitHub OIDC (`github-deploy.yaml`, stack `student-market-dev-github-deploy`): the role
 `student-market-dev-github-deploy` can be assumed only by workflows of the backend repo on `main` (matched by the
 immutable OIDC subject with owner/repo IDs, parameter `GitHubSubjectPrefix`; read it with
-`gh api repos/<owner>/<repo>/actions/oidc/customization/sub`) and can only change the API stack's own resources.
+`gh api repos/<owner>/<repo>/actions/oidc/customization/sub`) and can only change the API stack's own resources, read the DB connection string, run the image build and
+roll the realtime hub to a new image.
 No AWS keys are stored in GitHub. One-time setup (done):
 
 ```powershell
@@ -115,7 +125,7 @@ aws cloudformation deploy --template-file .\aws\iac\github-deploy.yaml --stack-n
 The role ARN and artifact bucket are written directly in the backend workflow (not secrets).
 
 Not automated:
-- EF migrations (`SkipDatabaseSeed=true`): apply new migrations to Supabase before merging code that needs them.
-- Secrets (`Production/deploy.ps1 -Only api` writes SSM) and the edge, media and realtime stacks
-  (`deploy.ps1 -Only edge|media|realtime`).
+- Secrets (`Production/deploy.ps1 -Only api` writes SSM) and the edge and media stacks (`deploy.ps1 -Only edge|media`).
+- Creating or deleting the realtime stack (`deploy.ps1 -Only realtime` / `teardown.ps1 -Only realtime`), and changes
+  to `aws/iac/realtime.yaml` (CI reuses the deployed template).
 - Changes to `aws/iac/api.yaml` here are picked up on the next backend deploy (or run the backend workflow by hand).

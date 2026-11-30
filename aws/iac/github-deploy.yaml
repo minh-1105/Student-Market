@@ -19,6 +19,22 @@ Parameters:
   ApiStackName:
     Type: String
     Default: student-market-dev
+  MediaStackName:
+    Type: String
+    Default: student-market-dev-media
+    Description: Read only (its CloudFrontBaseUrl output) for the smoke test through CloudFront.
+  RealtimeStackName:
+    Type: String
+    Default: student-market-dev-realtime
+    Description: The workflow only changes its ImageTag (previous template, all other parameters kept).
+  BuildStackName:
+    Type: String
+    Default: student-market-dev-build
+    Description: CodeBuild project + source bucket that build the API image for the realtime hub (aws/iac/build.yaml).
+  SsmParameterPath:
+    Type: String
+    Default: /student-market/dev/api
+    Description: The workflow reads <path>/ConnectionStrings/DefaultConnection to apply EF migrations.
   CreateOidcProvider:
     Type: String
     Default: 'true'
@@ -245,6 +261,75 @@ Resources:
                   - ec2:DescribeSecurityGroups
                   - ec2:DescribeVpcs
                 Resource: '*'
+        # EF migrations: read only the database connection string (SecureString, AWS managed key aws/ssm).
+        - PolicyName: apply-ef-migrations
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadDbConnectionString
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub 'arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterPath}/ConnectionStrings/DefaultConnection'
+              - Sid: DecryptThroughSsmOnly
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 'ssm.${AWS::Region}.amazonaws.com'
+        # Realtime hub (ECS Fargate): build the image in CodeBuild, then update only the ImageTag of the stack.
+        - PolicyName: deploy-realtime-hub
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadOtherStacks
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${MediaStackName}/*'
+                  - !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${BuildStackName}/*'
+              - Sid: UpdateRealtimeStack
+                Effect: Allow
+                Action:
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:DescribeStackResources
+                  - cloudformation:GetTemplate
+                  - cloudformation:UpdateStack
+                Resource: !Sub 'arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${RealtimeStackName}/*'
+              - Sid: UploadImageSource
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${BuildStackName}-sourcebucket-*/src/*'
+              - Sid: RunImageBuild
+                Effect: Allow
+                Action:
+                  - codebuild:StartBuild
+                  - codebuild:BatchGetBuilds
+                Resource: !Sub 'arn:${AWS::Partition}:codebuild:${AWS::Region}:${AWS::AccountId}:project/${BuildStackName}-*'
+              # A new image tag replaces the task definition and rolls the service.
+              - Sid: RollTaskDefinition
+                Effect: Allow
+                Action:
+                  - ecs:RegisterTaskDefinition
+                  - ecs:DeregisterTaskDefinition
+                  - ecs:DescribeTaskDefinition
+                  - ecs:TagResource
+                  - ecs:ListTagsForResource
+                Resource: '*'
+              - Sid: UpdateHubService
+                Effect: Allow
+                Action:
+                  - ecs:UpdateService
+                  - ecs:DescribeServices
+                Resource: !Sub 'arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:service/${RealtimeStackName}/*'
+              - Sid: PassHubRolesToEcs
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${RealtimeStackName}-*'
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: ecs-tasks.amazonaws.com
       Tags:
         - Key: Project
           Value: StudentMarket
